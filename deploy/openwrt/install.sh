@@ -59,6 +59,10 @@ data_dir: "$app/data"
 music_dir: "$app/music"
 takeover_speakers: []
 update_check: true
+# 1.12.1 起默认再开一个 TV 端点（:18562，绑定全部地址）并扫描投屏设备；
+# 本部署只暴露 LAN 的 18561，两项显式关闭，需要时再改这里。
+tv_listen: "off"
+cast: false
 EOF
 chmod 644 "$app/config.yaml"
 mkdir -p /usr/libexec

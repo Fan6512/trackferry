@@ -1,21 +1,22 @@
 # OpenWrt 原生部署（Draft；不要直接用于现有运行实例）
 
-基于已实机运行的 upstream v1.5.0 / ARM64。此 PR 对实验脚本重新整理，未修改 Go、React、Docker 或上游签名公钥。新脚本尚未实机验证。
+基于 upstream v1.12.1 / ARM64 官方发布。此 PR 对实验脚本重新整理，未修改 Go、React、Docker 或上游签名公钥。新脚本尚未实机验证；此前实机跑通的是 v1.5.0 基线，v1.12.1 只做了资产下载与验签核对。
 
 ## 约束
 - 首版仅 aarch64、ext4 挂载到 /mnt 的直接子目录、cgroup v2 memory controller；安装路径为该挂载点下 trackferry。记录实际设备名，设备名变化时拒绝启动；UUID 绑定、AMD64、已有部署迁移后续完成。
+- 1.12.1 起上游默认再开 TV 端点（`:18562`，绑定全部地址）并扫描投屏设备。安装配置显式写 `tv_listen: "off"` 与 `cast: false`，保持只监听 LAN 的 18561；需要电视投屏时自行改 config.yaml。
 - LAN IPv4 必须由管理员明确指定且当前绑定本机；不得使用回环/通配地址；管理员负责确保它确为 LAN 而非 WAN，并检查防火墙。不会打开任何防火墙端口。
 - 需预先存在专用 trackferry UID/GID 10001，且无其他附加组；不自动改写 /etc/passwd 或 /etc/group。现有实验账号可复用，但已有部署不能覆盖。确认账号无其他用途。
-- 只接受固定官方 v1.5.0 ARM64 程序及签名，安装前后验证 SHA256 和 Ed25519。需 OpenSSL、BusyBox 工具、procd；不下载、不启停、不启用自启。管理脚本及配置 root 拥有，data 仅服务用户可写。
-- 初始安装固定 v1.5.0；原版管理页检查官方新版本，由用户主动确认安装。沿用官方验签、数据库备份和 exec 交接，不自建 OTA。管理层升级、迁移、LuCI 另立 PR。
+- 只接受固定官方 v1.12.1 ARM64 程序及签名，安装前后验证 SHA256 和 Ed25519。需 OpenSSL、BusyBox 工具、procd；不下载、不启停、不启用自启。管理脚本及配置 root 拥有，data 仅服务用户可写。
+- 初始安装固定 v1.12.1；原版管理页检查官方新版本，由用户主动确认安装。沿用官方验签、数据库备份和 exec 交接，不自建 OTA。管理层升级、迁移、LuCI 另立 PR。
 - 不启用 respawn；挂载、身份、cgroup 或地址不符即失败。默认不自动接管音箱，见下方接管说明。
 - 必须在可信 root 控制的 ext4 挂载上安装；不要让普通用户写入挂载根、程序目录或管理脚本。
 
 ## 测试命令
 先在非路由器环境执行 `sh deploy/openwrt/test.sh`。其只验证语法和纯函数输入，不触碰系统。
-在隔离的 ARM64 OpenWrt 测试机（非已有部署）准备官方 release 文件及专用账户，进入本目录：
+在隔离的 ARM64 OpenWrt 测试机（非已有部署）准备官方 release 文件及专用账户，进入本目录。官方资产名为 `trackferry-1.12.1-linux-arm64` 与 `trackferry-1.12.1-linux-arm64.sig`（1.9.0 起资产改名为 `trackferry-<版本>-linux-arm64`，旧名不再上传，务必按版本名下载）：
 ```sh
-sh install.sh /mnt/usb 192.168.1.1 /tmp/trackferry-linux-arm64 /tmp/trackferry-linux-arm64.sig
+sh install.sh /mnt/usb 192.168.1.1 /tmp/trackferry-1.12.1-linux-arm64 /tmp/trackferry-1.12.1-linux-arm64.sig
 tf start
 tf status
 tf mem
@@ -28,7 +29,7 @@ tf mem
 `takeover_speakers` 默认为 `[]`，任何音箱都不能接管，管理页会提示先写名字。先在 `<MOUNT>/trackferry/config.yaml`（root 拥有，644）写入音箱名，再回管理页逐个接管。
 
 ## 官方更新（用户确认）
-默认 update_check: true，仅检查版本；登录管理员主动点击更新才安装。上游在打开数据库之前执行 Launch：按 installed.json 核对版本文件的 sha256 与 Ed25519 签名，然后 syscall.Exec 原地切换。PID、UID/GID、cgroup 都不变，procd 只按 PID 跟踪子进程，所以更新后 running/status 仍有效；tf 同时接受 data/update/trackferry-X.Y.Z 作为实际运行路径（只做状态识别，不替代上游验签）。不要拒绝 installed.json，也不要手动删除它。基础二进制保持官方 v1.5.0，管理页显示实际运行版本。
+默认 update_check: true，仅检查版本；登录管理员主动点击更新才安装。上游在打开数据库之前执行 Launch：按 installed.json 核对版本文件的 sha256 与 Ed25519 签名，然后 syscall.Exec 原地切换。PID、UID/GID、cgroup 都不变，procd 只按 PID 跟踪子进程，所以更新后 running/status 仍有效；tf 同时接受 data/update/trackferry-X.Y.Z 作为实际运行路径（只做状态识别，不替代上游验签）。不要拒绝 installed.json，也不要手动删除它。基础二进制保持官方 v1.12.1，管理页显示实际运行版本。
 
 新版本要连续运行 20 秒才写 confirmed。在此之前每次启动（包括 tf restart 和“更新后自动重启”本身）都会让上游的 tries 加一；tries 到 3 后再启动一次，上游会还原更新前的数据库备份并退回旧版本。所以更新完成后 20 秒内不要反复 stop/restart。更新启动失败时无 respawn，管理员看日志后手动 tf start，回退由上游负责，管理层不自行重启。保留独立完整备份。分档内存限制、升级期间的 version 探测子进程与数据库备份、OOM/断电恢复仍需实机测试。
 
@@ -57,7 +58,7 @@ tf mem
 
 计算以 KiB 原值判断档位，不按厂商标称内存或 RSS。系统保留预算 = max(64 MiB, 向上取整的实际 MemTotal × 12.5%)；仅当 MemAvailable >= (保留预算 + 硬上限) 时允许新启动。缺失、格式错误或不支持时 fail-closed。此保留预算是保守准入条件，不是对系统内存的实际预留或保证；已有 cgroup 缓存仍可能使判断更保守。安装时预算不足仅警告（不启动），不支持的设备拒绝安装。启动失败不自动重试，用户释放资源后手动启动。tf mem 显示“下一次启动”的建议与当前 cgroup 实测值，运行中的可用内存不可当作未运行时的基线。
 
-已有 495484 KiB 设备样本：cgroup 运行 16257024 B、峰值 17313792 B（约 16.51 MiB）；保留原 32/48/64 档，初版预算 73+64=137 MiB，实机迁移时启动前 146448 KiB、实际启动器 136028 KiB，因原门槛拒启；自动回滚成功且 OOM=0。修订保留预算为 64 MiB，准入 64+64=128 MiB；不改变 Go/cgroup 限制。仅此档位具备历史实机证据；其他档位为初始实验策略，连续播放、多音箱、在线升级和低内存场景仍需实机验收。手动资源参数与 LuCI 配置入口留待后续，不接受动态增大限制。
+已有 495484 KiB 设备样本：cgroup 运行 16257024 B、峰值 17313792 B（约 16.51 MiB）；保留原 32/48/64 档，初版预算 73+64=137 MiB，实机迁移时启动前 146448 KiB、实际启动器 136028 KiB，因原门槛拒启；自动回滚成功且 OOM=0。修订保留预算为 64 MiB，准入 64+64=128 MiB；不改变 Go/cgroup 限制。该样本来自 v1.5.0，v1.12.1 二进制约 21 MiB、代码路径更多，分档表未按新基线调整，首启峰值需实测。仅此档位具备历史实机证据；其他档位为初始实验策略，连续播放、多音箱、在线升级和低内存场景仍需实机验收。手动资源参数与 LuCI 配置入口留待后续，不接受动态增大限制。
 
 ## 实机验收（隔离测试机）
 1. `tf mem` 先显示下一次启动的分档（state/Go/high/max/预留），再显示当前 cgroup 的 memory.current/high/max/swap.max（5.19 以前没有 memory.peak，会跳过）。
